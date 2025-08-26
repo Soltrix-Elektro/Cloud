@@ -1,0 +1,51 @@
+// Netlify Function (CommonJS) – Alpha ESS Proxy
+// Erwartet: ENV ALPHA_APP_ID, ALPHA_APP_SECRET
+// Request:  /.netlify/functions/alpha-data?siteId=ALD071024120257
+
+const crypto = require("crypto");
+
+exports.handler = async (event) => {
+  try {
+    const params = new URLSearchParams(event.rawQuery || "");
+    const sysSn = params.get("siteId") || process.env.ALPHA_SITE_ID;
+    const appId = process.env.ALPHA_APP_ID;
+    const secret = process.env.ALPHA_APP_SECRET;
+
+    if (!appId || !secret) return json(500, { ok:false, error:"Bitte ALPHA_APP_ID und ALPHA_APP_SECRET setzen." });
+    if (!sysSn) return json(400, { ok:false, error:"Keine Seriennummer (?siteId=... oder ALPHA_SITE_ID)." });
+
+    const ts = new Date().toISOString().slice(0,19).replace("T"," ");
+    const sign = crypto.createHash("sha512").update(appId + ts + secret).digest("hex");
+
+    const resp = await fetch("https://open.alphaess.com/api/ESS/GetLastPowerData", {
+      method: "POST",
+      headers: { "content-type": "application/json", "appid": appId, "time": ts, "sign": sign },
+      body: JSON.stringify({ sysSn })
+    });
+
+    if (!resp.ok) return json(resp.status, { ok:false, error:`HTTP ${resp.status}` });
+    const j = await resp.json();
+    if (j.code !== 200) return json(200, { ok:false, error:`Alpha API`, api:j });
+
+    // Map auf ein einheitliches Format
+    const d = j.data || {};
+    const mapped = {
+      instant: {
+        timestamp: new Date().toISOString(),
+        pvPowerW: d.pPV ?? 0,
+        loadPowerW: d.pLoad ?? 0,
+        gridPowerW: d.feedInPower ?? 0,
+        batteryPowerW: d.chargePower ?? 0,
+        socPct: d.soc ?? 0,
+        batteryState: (d.chargePower ?? 0) < 0 ? "charging" : ((d.chargePower ?? 0) > 0 ? "discharging" : "idle")
+      }
+    };
+    return json(200, { ok:true, siteId: sysSn, data: mapped });
+  } catch (e) {
+    return json(500, { ok:false, error: e.message || String(e) });
+  }
+};
+
+function json(statusCode, obj){
+  return { statusCode, headers: { "content-type":"application/json" }, body: JSON.stringify(obj) };
+}

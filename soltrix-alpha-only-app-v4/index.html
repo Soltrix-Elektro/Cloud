@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Soltrix – Kunden-Dashboard (Alpha + Tigo)</title>
+  <link rel="icon" href="public/logo.png" />
+  <style>
+    :root{
+      --navy:#003366; --yellow:#F5A623; --yellow-2:#FFD37A; --ink:#ffffff;
+      --bg:#0a0f1a; --card:#0d1322; --border: rgba(245,166,35,.35);
+      --glow: 0 0 0 1px rgba(245,166,35,.28), 0 10px 30px rgba(245,166,35,.10) inset; --muted:#cbd5e1;
+    }
+    html,body{margin:0;background:linear-gradient(180deg,#0b1020,#0a0f1a);color:var(--ink);font-family:ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    .wrap{max-width:1200px;margin:0 auto;padding:24px}
+    .top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+    .top img{height:50px;border-radius:12px;box-shadow:0 6px 30px rgba(245,166,35,.25)}
+    h1{margin:0;font-weight:800;letter-spacing:.3px}
+    .sub{opacity:.8}
+    .badge{background:rgba(245,166,35,.12);color:var(--yellow);padding:6px 10px;border:1px solid var(--border);border-radius:999px;font-size:12px}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+    .card{grid-column:span 12;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;box-shadow:var(--glow)}
+    @media(min-width:940px){ .span8{grid-column:span 8} .span4{grid-column:span 4} }
+    .h3{margin:0 0 10px 0;display:flex;align-items:center;gap:8px;color:var(--yellow)}
+    .h3::before{content:"";width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 30% 30%, var(--yellow-2), var(--yellow));box-shadow:0 0 18px rgba(245,166,35,.6)}
+    .row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end} /* <- mehr Abstand + Buttons unten ausrichten */
+    .metric{display:flex;flex-direction:column;gap:4px}
+    .metric small{opacity:.8}
+    .metric b{font-size:28px}
+    .chip{font-size:12px;padding:6px 10px;border-radius:999px;border:1px solid var(--border);color:#ffe9c2;background:rgba(245,166,35,.12)}
+    .chip.ok{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.10);color:#d1fae5}
+    .input{width:280px;max-width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:#0b1324;color:#ffe9c2;box-shadow:var(--glow)}
+    .btn{padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:linear-gradient(180deg, rgba(245,166,35,.18), rgba(245,166,35,.10));color:#ffe9c2;cursor:pointer;box-shadow:var(--glow)}
+    .muted{opacity:.75}
+    .note{font-size:12px;color:#ffe9c2;opacity:.85}
+    .hide{display:none !important}
+    #msg{margin-top:8px;font-size:12px;color:#ffe9c2;opacity:.9}
+    .actions{display:flex;gap:12px;align-items:center;margin-top:12px} /* <- extra Abstand über den Buttons */
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Header -->
+    <div class="top">
+      <img src="public/logo.png" alt="Soltrix Logo" />
+      <div>
+        <h1>Soltrix Elektro – Kunden-Dashboard</h1>
+        <div class="sub">Alpha + Tigo (live via Functions, Fallback auf data/*.json)</div>
+      </div>
+      <span class="badge">Solar Mode</span>
+    </div>
+
+    <!-- Login -->
+    <div class="card" id="cardLogin">
+      <h3 class="h3">Login</h3>
+      <div class="row">
+        <div>
+          <small class="muted">Seriennummer</small>
+          <input id="sn" class="input" type="text" placeholder="z. B. ALD071024120257">
+        </div>
+        <div>
+          <small class="muted">Passwort</small>
+          <input id="pw" class="input" type="password" placeholder="Dein Passwort">
+          <div class="actions">
+            <button class="btn" onclick="login()">Login</button>
+            <button class="btn" onclick="logout()" title="Löscht lokale Anmeldung">Logout</button>
+          </div>
+        </div>
+      </div>
+      <div id="msg" class="note"></div>
+    </div>
+
+    <!-- Kunde -->
+    <div class="card hide" id="cardKunde">
+      <h3 class="h3">Kunde</h3>
+      <div><b id="kundeName">–</b></div>
+      <div class="note" id="kundeSn" style="margin-top:6px"></div>
+    </div>
+
+    <!-- Daten -->
+    <div class="grid hide" id="gridData" style="margin-top:16px">
+      <div class="card span8">
+        <h3 class="h3">Alpha – Livewerte</h3>
+        <div class="row" style="align-items:center">
+          <div class="metric"><small>PV-Leistung</small><b id="pvPower">–</b></div>
+          <div class="metric"><small>Verbrauch</small><b id="loadPower">–</b></div>
+          <div class="metric"><small>Netz</small><b id="gridPower">–</b></div>
+          <div class="metric"><small>Batterie</small><b id="batPower">–</b></div>
+          <div class="metric"><small>SoC</small><b id="soc">–</b></div>
+        </div>
+        <div class="row" style="margin-top:10px" id="statusRow"></div>
+        <div class="note" style="margin-top:8px">Quelle: <code>/.netlify/functions/alpha-data</code> (Fallback: <code>data/&lt;alpha.json&gt;</code>)</div>
+      </div>
+
+      <div class="card span4">
+        <h3 class="h3">Tigo – Überblick</h3>
+        <div class="metric"><small>Anlage</small><b id="tigoName">–</b></div>
+        <div class="metric"><small>Status</small><b id="tigoStatus">–</b></div>
+        <div class="metric"><small>Module</small><b id="tigoModules">–</b></div>
+        <div class="metric"><small>Tagesertrag</small><b id="tigoDay">–</b></div>
+        <div class="note" style="margin-top:8px">Quelle: <code>/.netlify/functions/tigo-data</code> (Fallback: <code>data/&lt;tigo.json&gt;</code>)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Script -->
+  <script>
+    // ===== Kunden (anpassen) =====
+    const users = {
+      "ALD071024120257": {
+        name: "Johannes Buttstädt",
+        password: "soltrix",
+        alphaJson: "alpha-ALD071024120257.json",
+        tigoJson:  "tigo-demo.json",
+        plantId:   "DEMO-PLANT"  // <- echte Tigo Plant-ID hier eintragen, falls vorhanden
+      }
+    };
+
+    // ===== Utils =====
+    const $ = (id)=>document.getElementById(id);
+    const show = (el)=>el.classList.remove('hide');
+    const hide = (el)=>el.classList.add('hide');
+    function fmtW(v){ return new Intl.NumberFormat('de-DE').format(Math.round(v)) + " W"; }
+    function fmtWh(v){ return new Intl.NumberFormat('de-DE').format(Math.round(v)) + " Wh"; }
+
+    async function loadJSON(path, opts){
+      const r = await fetch(path, { cache:"no-store", ...(opts||{}) });
+      if(!r.ok) throw new Error(path + " -> " + r.status + " " + r.statusText);
+      return r.json();
+    }
+
+    function saveSession(sn, profile){ localStorage.setItem("soltrix_auth", JSON.stringify({ sn, ...profile })); }
+    function readSession(){ try { return JSON.parse(localStorage.getItem("soltrix_auth")||"null"); } catch { return null; } }
+    function clearSession(){ localStorage.removeItem("soltrix_auth"); }
+    function showMsg(t){ $("msg").textContent = t || ""; }
+
+    // ===== Login / Logout =====
+    async function login(){
+      const rawSN = $("sn").value || ""; const sn = rawSN.replace(/\s+/g,"").toUpperCase();
+      const pw = ( $("pw").value || "" ).trim();
+      const u = users[sn];
+      if(!u)  return showMsg("Seriennummer nicht gefunden.");
+      if(u.password !== pw) return showMsg("Passwort ist falsch.");
+      saveSession(sn, u); $("pw").value = ""; await loadFor(sn, u);
+    }
+    function logout(){
+      clearSession(); $("kundeName").textContent = "–"; $("kundeSn").textContent = "";
+      hide($("gridData")); hide($("cardKunde")); show($("cardLogin")); showMsg("Abgemeldet.");
+    }
+
+    // ===== Daten laden (Functions → Fallback JSON) =====
+    async function loadFor(sn, u){
+      showMsg(""); $("kundeName").textContent = u.name; $("kundeSn").innerHTML = `Seriennummer: <code>${sn}</code>`;
+      hide($("cardLogin")); show($("cardKunde")); show($("gridData"));
+
+      // ---- Alpha: Function versuchen
+      let alpha;
+      try {
+        alpha = await loadJSON(`/.netlify/functions/alpha-data?siteId=${encodeURIComponent(sn)}`);
+      } catch (e) {
+        console.warn("Alpha Function fehlgeschlagen, fallback JSON:", e);
+        alpha = await loadJSON(`data/${u.alphaJson}`);
+      }
+      try {
+        const i = (alpha.data?.instant) ? alpha.data.instant : (alpha.instant || {});
+        if ($("pvPower"))  $("pvPower").textContent  = fmtW(i.pvPowerW ?? 0);
+        if ($("loadPower"))$("loadPower").textContent= fmtW(i.loadPowerW ?? 0);
+        if ($("gridPower"))$("gridPower").textContent= fmtW(i.gridPowerW ?? 0);
+        if ($("batPower")) $("batPower").textContent = fmtW(i.batteryPowerW ?? 0);
+        if ($("soc"))      $("soc").textContent      = (i.socPct ?? 0) + " %";
+        const row = $("statusRow");
+        if (row) { row.innerHTML = ""; const chip = document.createElement("span");
+          chip.className = "chip " + ((i.gridPowerW ?? 0) < 0 ? "ok" : "");
+          chip.textContent = "Netz: " + ((i.gridPowerW ?? 0) < 0 ? "Einspeisung " : "Bezug ") + fmtW(i.gridPowerW ?? 0);
+          row.appendChild(chip);
+        }
+      } catch(e){ console.error("Alpha Render Fehler:", e); }
+
+      // ---- Tigo: Function versuchen
+      let tigo;
+      try {
+        if(u.plantId){
+          tigo = await loadJSON(`/.netlify/functions/tigo-data?plantId=${encodeURIComponent(u.plantId)}`);
+        } else {
+          throw new Error("Keine plantId hinterlegt");
+        }
+      } catch (e) {
+        console.warn("Tigo Function fehlgeschlagen, fallback JSON:", e);
+        tigo = await loadJSON(`data/${u.tigoJson}`);
+      }
+      try {
+        const s = tigo.summary || {};
+        if ($("tigoName"))    $("tigoName").textContent    = s.name || "—";
+        if ($("tigoStatus"))  $("tigoStatus").textContent  = s.status || "—";
+        if ($("tigoModules")) $("tigoModules").textContent = s.moduleCount ?? "—";
+        if ($("tigoDay"))     $("tigoDay").textContent     = new Intl.NumberFormat('de-DE').format(s.dayWh ?? 0) + " Wh";
+      } catch(e){ console.error("Tigo Render Fehler:", e); }
+    }
+
+    // Auto-Login
+    (async function init(){ const sess = readSession(); if(sess && users[sess.sn]){ await loadFor(sess.sn, users[sess.sn]); } })();
+  </script>
+</body>
+</html>
